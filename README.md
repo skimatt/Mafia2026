@@ -45,7 +45,7 @@ Buka `http://localhost:8123` di browser.
 ## Deploy & CI/CD ke Vercel
 
 1. Push repositori ini ke GitHub (`main` branch).
-2. Buka [Vercel](https://vercel.com/new) → **Import Git Repository** → pilih repo `mafia-jilid-iv`.
+2. Buka [Vercel](https://vercel.com/new) → **Import Git Repository** → pilih repo `skimatt/Mafia2026`.
 3. Biarkan **Framework Preset: Other** dan **Build Command: (kosong)**, lalu klik **Deploy**.
 4. Setiap `git push` ke `main` akan otomatis memicu validasi GitHub Actions (`.github/workflows/ci.yml`) dan *deploy* produksi di Vercel.
-5. Jika domain Vercel berbeda dari `https://mafia-jilid-iv.vercel.app`, perbarui URL di `index.html` (`og:url`, `og:image`, `twitter:image`, `canonical`, dan JSON-LD), `robots.txt`, serta `sitemap.xml`.
+5. Jika domain Vercel berbeda dari `https://mafia2026.vercel.app`, perbarui URL di `index.html` (`og:url`, `og:image`, `twitter:image`, `canonical`, dan JSON-LD), `robots.txt`, serta `sitemap.xml`.
