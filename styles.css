@@ -36,7 +36,7 @@ html {
   background-color: var(--bg-night);
   color: var(--text-main);
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -44,13 +44,13 @@ body {
   min-height: 100dvh;
   background-color: var(--bg-night);
   color: var(--text-main);
-  overflow-x: hidden;
+  overflow-x: clip;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
 /* ==========================================================================
-   Layer 1: 3D Cinema Film-Roll Photo Wall
+   Layer 1: 3D Cinema Film-Roll Photo Wall (GPU-Safe < 3400px Layers)
    ========================================================================== */
 
 .film-wall {
@@ -58,30 +58,33 @@ body {
   inset: 0;
   z-index: 0;
   overflow: hidden;
+  contain: layout style paint;
+  transform: translate3d(0, 0, 0);
   background: radial-gradient(circle at 50% 60%, #1c0b04 0%, #090504 75%);
   pointer-events: none;
 }
 
 .film-stage {
   position: absolute;
-  inset: -14vh -14vw;
+  inset: -12vh -12vw;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 1.15rem;
-  transform: rotate(-6deg) scale(1.16);
+  gap: 1.05rem;
+  transform: rotate(-5deg) scale(1.12);
   transform-origin: center center;
 }
 
 .film-strip {
   position: relative;
   width: 100%;
-  padding: 15px 0;
+  padding: 13px 0;
   background: linear-gradient(180deg, #140c08 0%, #0b0705 50%, #140c08 100%);
   border-top: 1px solid rgba(245, 158, 11, 0.16);
   border-bottom: 1px solid rgba(245, 158, 11, 0.16);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
   overflow: hidden;
+  contain: layout style paint;
+  transform: translateZ(0);
 }
 
 /* 35mm Celluloid Sprocket Holes (top & bottom) */
@@ -113,8 +116,9 @@ body {
 .film-track {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   width: max-content;
+  backface-visibility: hidden;
   will-change: transform;
 }
 
@@ -155,14 +159,13 @@ body {
 .film-frame {
   position: relative;
   flex: 0 0 auto;
-  width: clamp(200px, 23vw, 290px);
-  aspect-ratio: 640 / 420;
+  width: clamp(148px, 16vw, 200px);
+  aspect-ratio: 440 / 288;
   border-radius: 6px;
   overflow: hidden;
   background: #170e0a;
   border: 1px solid rgba(255, 224, 178, 0.16);
-  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.65);
-  transition: transform 0.28s ease, border-color 0.28s ease, filter 0.28s ease;
+  transition: transform 0.24s ease, border-color 0.24s ease;
 }
 
 .film-frame img {
@@ -170,7 +173,12 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: saturate(1.08) contrast(1.04);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.film-frame img.is-loaded {
+  opacity: 1;
 }
 
 .film-frame__tag {
@@ -592,13 +600,12 @@ body.peek-mode .peek-hud {
   max-width: 740px;
   padding: 16px 20px 15px;
   border-radius: 22px;
-  background: linear-gradient(180deg, rgba(24, 12, 8, 0.88) 0%, rgba(12, 6, 4, 0.94) 100%);
+  background: linear-gradient(180deg, rgba(22, 11, 7, 0.92) 0%, rgba(11, 6, 4, 0.96) 100%);
   border: 1px solid var(--border-ember-bright);
   box-shadow:
-    0 20px 60px rgba(0, 0, 0, 0.78),
-    0 0 46px rgba(234, 88, 12, 0.24),
+    0 20px 54px rgba(0, 0, 0, 0.78),
+    0 0 38px rgba(234, 88, 12, 0.22),
     inset 0 1px 0 rgba(254, 243, 199, 0.22);
-  backdrop-filter: blur(16px);
   margin-bottom: 16px;
 }
 
@@ -924,9 +931,8 @@ body.peek-mode .peek-hud {
   color: #fde68a;
   font-size: 0.85rem;
   font-weight: 700;
-  background: rgba(18, 10, 7, 0.66);
+  background: rgba(16, 9, 6, 0.86);
   border: 1px solid rgba(245, 158, 11, 0.28);
-  backdrop-filter: blur(10px);
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
@@ -978,10 +984,9 @@ body.peek-mode .peek-hud {
   gap: 12px;
   padding: 13px 15px;
   border-radius: 16px;
-  background: rgba(15, 8, 5, 0.84);
+  background: rgba(14, 8, 5, 0.92);
   border: 1px solid rgba(245, 158, 11, 0.24);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
 }
 
 .step-chip__num {
@@ -1027,10 +1032,9 @@ body.peek-mode .peek-hud {
   overflow: hidden;
   padding: 20px;
   border-radius: 20px;
-  background: var(--bg-card-strong);
+  background: rgba(14, 8, 5, 0.93);
   border: 1px solid var(--border-ember);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.58);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1288,10 +1292,9 @@ body.peek-mode .peek-hud {
   margin-top: 18px;
   padding: 18px 22px;
   border-radius: 18px;
-  background: linear-gradient(135deg, rgba(127, 29, 29, 0.72), rgba(34, 15, 8, 0.9));
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.84), rgba(34, 15, 8, 0.95));
   border: 1px solid rgba(245, 158, 11, 0.5);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1587,9 +1590,8 @@ body.peek-mode .peek-hud {
   margin-top: 30px;
   padding: 26px 20px;
   border-radius: 20px;
-  background: rgba(12, 6, 4, 0.85);
+  background: rgba(12, 6, 4, 0.92);
   border: 1px solid rgba(245, 158, 11, 0.22);
-  backdrop-filter: blur(12px);
   text-align: center;
 }
 
@@ -1902,6 +1904,8 @@ body.peek-mode .peek-hud {
   .top-bar__actions {
     padding: 2px;
     gap: 2px;
+    backdrop-filter: none;
+    background: rgba(14, 8, 6, 0.88);
   }
 
   .control-pill {
@@ -2015,11 +2019,16 @@ body.peek-mode .peek-hud {
   }
 
   .film-stage {
-    gap: 0.85rem;
+    gap: 0.75rem;
   }
 
   .film-frame {
-    width: 175px;
+    width: 146px;
+  }
+
+  .music-pill {
+    backdrop-filter: none;
+    background: rgba(14, 8, 6, 0.88);
   }
 
   .facility-pills {

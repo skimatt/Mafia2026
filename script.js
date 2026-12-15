@@ -123,12 +123,12 @@
     window.dispatchEvent(new CustomEvent('mafia:peekchange', { detail: { enabled } }));
   }
 
-  function buildTrackSequence(items, minCount = 10) {
-    const base = [...items];
+  function buildTrackSequence(items, minCount = 8) {
+    const base = items.slice(0, minCount);
     while (base.length < minCount) {
       base.push(...items);
     }
-    return [...base, ...base];
+    return [...base.slice(0, minCount), ...base.slice(0, minCount)];
   }
 
   function initFilmWall() {
@@ -148,7 +148,8 @@
         ...buckets[rowIdx].slice(offset),
         ...buckets[rowIdx].slice(0, offset),
       ];
-      const sequence = buildTrackSequence(rotated, 10);
+      // Keep 8 unique + 8 duplicated = 16 frames (< 3400px width) for mobile GPU safety
+      const sequence = buildTrackSequence(rotated, 8);
       const frag = document.createDocumentFragment();
 
       sequence.forEach((item) => {
@@ -160,6 +161,24 @@
         img.alt = `Dokumentasi Yel-Yel FIKOM Almuslim #${String(item.num).padStart(2, '0')}`;
         img.decoding = 'async';
         img.loading = 'eager';
+        if ('fetchPriority' in img) {
+          img.fetchPriority = 'low';
+        }
+
+        const markLoaded = () => img.classList.add('is-loaded');
+        if (img.complete && img.naturalWidth > 0) {
+          markLoaded();
+        } else {
+          img.addEventListener('load', markLoaded, { once: true });
+        }
+
+        img.addEventListener('error', () => {
+          if (img.dataset.retried) return;
+          img.dataset.retried = '1';
+          setTimeout(() => {
+            img.src = `${item.src}?retry=1`;
+          }, 700);
+        });
 
         const tag = document.createElement('span');
         tag.className = 'film-frame__tag';
@@ -289,13 +308,28 @@
     if (!ctx) return;
 
     const isMobile = window.innerWidth < 640;
-    const maxEmbers = isMobile ? 28 : 55;
+    const maxEmbers = isMobile ? 20 : 45;
     let width = 0;
     let height = 0;
     let rafId = null;
 
+    // Pre-rendered ember sprite replaces expensive per-frame ctx.shadowBlur on mobile
+    const sprite = document.createElement('canvas');
+    sprite.width = 24;
+    sprite.height = 24;
+    const sctx = sprite.getContext('2d');
+    if (sctx) {
+      const g = sctx.createRadialGradient(12, 12, 1, 12, 12, 11);
+      g.addColorStop(0.0, 'rgba(255, 250, 220, 1)');
+      g.addColorStop(0.35, 'rgba(251, 146, 60, 0.9)');
+      g.addColorStop(0.7, 'rgba(234, 88, 12, 0.35)');
+      g.addColorStop(1.0, 'rgba(234, 88, 12, 0)');
+      sctx.fillStyle = g;
+      sctx.fillRect(0, 0, 24, 24);
+    }
+
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.floor(width * dpr);
@@ -307,13 +341,12 @@
       return {
         x: Math.random() * width,
         y: randomY ? Math.random() * height : height + Math.random() * 40,
-        r: 1.1 + Math.random() * 2.4,
-        vy: 0.45 + Math.random() * 1.15,
-        vx: (Math.random() - 0.5) * 0.45,
+        size: 5 + Math.random() * 8,
+        vy: 0.45 + Math.random() * 1.1,
+        vx: (Math.random() - 0.5) * 0.42,
         wobble: Math.random() * Math.PI * 2,
-        wobbleSpeed: 0.015 + Math.random() * 0.03,
-        alpha: 0.35 + Math.random() * 0.65,
-        hue: 18 + Math.random() * 26,
+        wobbleSpeed: 0.015 + Math.random() * 0.028,
+        alpha: 0.38 + Math.random() * 0.62,
       };
     }
 
@@ -327,23 +360,18 @@
         const e = embers[i];
         e.wobble += e.wobbleSpeed;
         e.y -= e.vy;
-        e.x += e.vx + Math.sin(e.wobble) * 0.32;
+        e.x += e.vx + Math.sin(e.wobble) * 0.3;
 
-        if (e.y < -12 || e.x < -12 || e.x > width + 12) {
+        if (e.y < -16 || e.x < -16 || e.x > width + 16) {
           embers[i] = createEmber(false);
           continue;
         }
 
         const fadeTop = Math.min(1, e.y / (height * 0.25));
-        const alpha = e.alpha * fadeTop;
-
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${e.hue}, 96%, 60%, ${alpha.toFixed(3)})`;
-        ctx.shadowColor = `hsla(${e.hue}, 100%, 55%, 0.85)`;
-        ctx.shadowBlur = 8;
-        ctx.fill();
+        ctx.globalAlpha = e.alpha * fadeTop;
+        ctx.drawImage(sprite, e.x - e.size * 0.5, e.y - e.size * 0.5, e.size, e.size);
       }
+      ctx.globalAlpha = 1;
 
       rafId = requestAnimationFrame(render);
     }
