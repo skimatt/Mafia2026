@@ -1,0 +1,526 @@
+(() => {
+  'use strict';
+
+  const PHOTO_LIST = [
+    'assets/photos/photo-01.webp',
+    'assets/photos/photo-02.webp',
+    'assets/photos/photo-03.webp',
+    'assets/photos/photo-04.webp',
+    'assets/photos/photo-05.webp',
+    'assets/photos/photo-06.webp',
+    'assets/photos/photo-07.webp',
+    'assets/photos/photo-08.webp',
+    'assets/photos/photo-09.webp',
+    'assets/photos/photo-10.webp',
+    'assets/photos/photo-11.webp',
+    'assets/photos/photo-12.webp',
+    'assets/photos/photo-13.webp',
+    'assets/photos/photo-14.webp',
+    'assets/photos/photo-15.webp',
+    'assets/photos/photo-16.webp',
+    'assets/photos/photo-17.webp',
+    'assets/photos/photo-18.webp',
+    'assets/photos/photo-19.webp',
+    'assets/photos/photo-20.webp',
+    'assets/photos/photo-21.webp',
+    'assets/photos/photo-22.webp',
+    'assets/photos/photo-23.webp',
+    'assets/photos/photo-24.webp',
+    'assets/photos/photo-25.webp',
+    'assets/photos/photo-26.webp',
+    'assets/photos/photo-27.webp',
+    'assets/photos/photo-28.webp',
+    'assets/photos/photo-29.webp',
+    'assets/photos/photo-30.webp',
+    'assets/photos/photo-31.webp',
+    'assets/photos/photo-32.webp',
+    'assets/photos/photo-33.webp',
+    'assets/photos/photo-34.webp',
+    'assets/photos/photo-35.webp',
+    'assets/photos/photo-36.webp',
+    'assets/photos/photo-37.webp',
+    'assets/photos/photo-38.webp',
+    'assets/photos/photo-39.webp',
+    'assets/photos/photo-40.webp',
+    'assets/photos/photo-41.webp',
+    'assets/photos/photo-42.webp',
+    'assets/photos/photo-43.webp',
+    'assets/photos/photo-44.webp',
+    'assets/photos/photo-45.webp',
+    'assets/photos/photo-46.webp',
+    'assets/photos/photo-47.webp',
+    'assets/photos/photo-48.webp',
+  ];
+
+  // Deadline: Rabu, 16 Desember 2026 pukul 23:59:59 WIB (+07:00)
+  const DEADLINE_MS = new Date('2026-12-16T23:59:59+07:00').getTime();
+  const EXT_START_MS = new Date('2026-12-15T00:00:00+07:00').getTime();
+  const BANK_REKENING = '7262577184';
+
+  const modalEl = document.getElementById('lightbox-modal');
+  const modalImgEl = document.getElementById('modal-img');
+  const modalCaptionEl = document.getElementById('modal-caption');
+  const modalCounterEl = document.getElementById('modal-counter');
+  const modalPrevBtn = document.getElementById('modal-prev-btn');
+  const modalNextBtn = document.getElementById('modal-next-btn');
+  const toastEl = document.getElementById('toast');
+
+  let toastTimer = null;
+  let activeGalleryIndex = -1;
+
+  function showToast(message) {
+    if (!toastEl) return;
+    toastEl.textContent = message;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.hidden = true;
+    }, 2600);
+  }
+
+  function openModal(src, altText, caption, galleryIndex = -1) {
+    if (!modalEl || !modalImgEl || !modalCaptionEl) return;
+    activeGalleryIndex = galleryIndex;
+
+    const isGallery = galleryIndex >= 0;
+    if (modalPrevBtn) modalPrevBtn.hidden = !isGallery;
+    if (modalNextBtn) modalNextBtn.hidden = !isGallery;
+    if (modalCounterEl) {
+      modalCounterEl.hidden = !isGallery;
+      if (isGallery) {
+        modalCounterEl.textContent = `Foto ${String(galleryIndex + 1).padStart(2, '0')} / ${PHOTO_LIST.length}`;
+      }
+    }
+
+    modalImgEl.src = src;
+    modalImgEl.alt = altText;
+    modalCaptionEl.textContent = caption;
+    modalEl.hidden = false;
+  }
+
+  function showGalleryPhoto(index) {
+    const total = PHOTO_LIST.length;
+    const norm = ((index % total) + total) % total;
+    const src = PHOTO_LIST[norm];
+    const numStr = String(norm + 1).padStart(2, '0');
+    openModal(
+      src,
+      `Dokumentasi Yel-Yel FIKOM Almuslim #${numStr}`,
+      `Momen Kebersamaan & Yel-Yel FIKOM Almuslim (#${numStr})`,
+      norm
+    );
+  }
+
+  function closeModal() {
+    if (!modalEl) return;
+    modalEl.hidden = true;
+    activeGalleryIndex = -1;
+    if (modalImgEl) modalImgEl.src = '';
+  }
+
+  function setPeekMode(enabled) {
+    document.body.classList.toggle('peek-mode', enabled);
+    window.dispatchEvent(new CustomEvent('mafia:peekchange', { detail: { enabled } }));
+  }
+
+  function buildTrackSequence(items, minCount = 10) {
+    const base = [...items];
+    while (base.length < minCount) {
+      base.push(...items);
+    }
+    return [...base, ...base];
+  }
+
+  function initFilmWall() {
+    const trackIds = ['track-1', 'track-2', 'track-3', 'track-4'];
+    const buckets = [[], [], [], []];
+
+    PHOTO_LIST.forEach((src, index) => {
+      buckets[index % 4].push({ src, num: index + 1, idx: index });
+    });
+
+    trackIds.forEach((id, rowIdx) => {
+      const track = document.getElementById(id);
+      if (!track) return;
+
+      const offset = (rowIdx * 3) % buckets[rowIdx].length;
+      const rotated = [
+        ...buckets[rowIdx].slice(offset),
+        ...buckets[rowIdx].slice(0, offset),
+      ];
+      const sequence = buildTrackSequence(rotated, 10);
+      const frag = document.createDocumentFragment();
+
+      sequence.forEach((item) => {
+        const frame = document.createElement('div');
+        frame.className = 'film-frame';
+
+        const img = document.createElement('img');
+        img.src = item.src;
+        img.alt = `Dokumentasi Yel-Yel FIKOM Almuslim #${String(item.num).padStart(2, '0')}`;
+        img.decoding = 'async';
+        img.loading = 'eager';
+
+        const tag = document.createElement('span');
+        tag.className = 'film-frame__tag';
+        tag.textContent = `FIKOM • #${String(item.num).padStart(2, '0')}`;
+
+        frame.appendChild(img);
+        frame.appendChild(tag);
+
+        frame.addEventListener('click', () => {
+          if (!document.body.classList.contains('peek-mode')) return;
+          showGalleryPhoto(item.idx);
+        });
+
+        frag.appendChild(frame);
+      });
+
+      track.appendChild(frag);
+    });
+  }
+
+  function pad2(num) {
+    return String(Math.max(0, num)).padStart(2, '0');
+  }
+
+  function triggerPop(el, newVal) {
+    if (!el || el.textContent === newVal) return;
+    el.textContent = newVal;
+    el.classList.remove('tick-pop');
+    void el.offsetWidth;
+    el.classList.add('tick-pop');
+  }
+
+  function formatRemainingSummary(totalSec) {
+    const totalHours = Math.floor(totalSec / 3600);
+    const remMins = Math.floor((totalSec % 3600) / 60);
+    const remSecs = totalSec % 60;
+    if (totalHours >= 1) {
+      return `${totalHours} jam ${remMins} menit lagi`;
+    }
+    return `${remMins} menit ${remSecs} detik lagi`;
+  }
+
+  function initCountdown() {
+    const boxEl = document.getElementById('countdown-box');
+    const daysEl = document.getElementById('cd-days');
+    const hoursEl = document.getElementById('cd-hours');
+    const minutesEl = document.getElementById('cd-minutes');
+    const secondsEl = document.getElementById('cd-seconds');
+    const fillEl = document.getElementById('urgency-fill');
+    const summaryEl = document.getElementById('remaining-summary');
+    const statusEl = document.getElementById('countdown-status');
+    const closedBannerEl = document.getElementById('closed-banner');
+    const ctaEl = document.getElementById('cta-register');
+    const ctaLabelEl = document.getElementById('cta-label');
+    const ctaSubEl = document.getElementById('cta-sub');
+
+    if (!boxEl || !daysEl || !hoursEl || !minutesEl || !secondsEl) return;
+
+    function tick() {
+      const now = Date.now();
+      const remaining = DEADLINE_MS - now;
+
+      if (remaining <= 0) {
+        triggerPop(daysEl, '00');
+        triggerPop(hoursEl, '00');
+        triggerPop(minutesEl, '00');
+        triggerPop(secondsEl, '00');
+        if (fillEl) fillEl.style.width = '0%';
+        if (summaryEl) summaryEl.textContent = 'Waktu habis';
+        if (statusEl) statusEl.hidden = true;
+        if (closedBannerEl) closedBannerEl.hidden = false;
+        boxEl.classList.add('critical-urgency');
+        if (ctaEl) ctaEl.classList.add('cta-primary--closed');
+        if (ctaLabelEl) ctaLabelEl.textContent = 'CEK STATUS GOOGLE FORM';
+        if (ctaSubEl) ctaSubEl.hidden = true;
+        return false;
+      }
+
+      const totalSec = Math.floor(remaining / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
+      const minutes = Math.floor((totalSec % 3600) / 60);
+      const seconds = totalSec % 60;
+
+      triggerPop(daysEl, pad2(days));
+      triggerPop(hoursEl, pad2(hours));
+      triggerPop(minutesEl, pad2(minutes));
+      triggerPop(secondsEl, pad2(seconds));
+
+      if (summaryEl) {
+        summaryEl.textContent = formatRemainingSummary(totalSec);
+      }
+
+      // Fuse bar drains smoothly from 100% -> 0% as deadline approaches
+      if (fillEl) {
+        const windowTotal = Math.max(1, DEADLINE_MS - EXT_START_MS);
+        const remRatio = Math.max(0.02, Math.min(1, remaining / windowTotal));
+        fillEl.style.width = `${(remRatio * 100).toFixed(1)}%`;
+      }
+
+      if (remaining <= 6 * 3600 * 1000) {
+        boxEl.classList.add('critical-urgency');
+        if (statusEl) {
+          statusEl.textContent = 'KURANG DARI 6 JAM LAGI! Segera amankan tendamu sebelum form ditutup otomatis!';
+        }
+      } else {
+        boxEl.classList.remove('critical-urgency');
+      }
+
+      return true;
+    }
+
+    const active = tick();
+    if (active) {
+      const intervalId = setInterval(() => {
+        if (!tick()) clearInterval(intervalId);
+      }, 250);
+    }
+  }
+
+  function initEmbers() {
+    const canvas = document.getElementById('ember-canvas');
+    if (!canvas) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const isMobile = window.innerWidth < 640;
+    const maxEmbers = isMobile ? 28 : 55;
+    let width = 0;
+    let height = 0;
+    let rafId = null;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function createEmber(randomY = false) {
+      return {
+        x: Math.random() * width,
+        y: randomY ? Math.random() * height : height + Math.random() * 40,
+        r: 1.1 + Math.random() * 2.4,
+        vy: 0.45 + Math.random() * 1.15,
+        vx: (Math.random() - 0.5) * 0.45,
+        wobble: Math.random() * Math.PI * 2,
+        wobbleSpeed: 0.015 + Math.random() * 0.03,
+        alpha: 0.35 + Math.random() * 0.65,
+        hue: 18 + Math.random() * 26,
+      };
+    }
+
+    resize();
+    const embers = Array.from({ length: maxEmbers }, () => createEmber(true));
+
+    function render() {
+      ctx.clearRect(0, 0, width, height);
+
+      for (let i = 0; i < embers.length; i++) {
+        const e = embers[i];
+        e.wobble += e.wobbleSpeed;
+        e.y -= e.vy;
+        e.x += e.vx + Math.sin(e.wobble) * 0.32;
+
+        if (e.y < -12 || e.x < -12 || e.x > width + 12) {
+          embers[i] = createEmber(false);
+          continue;
+        }
+
+        const fadeTop = Math.min(1, e.y / (height * 0.25));
+        const alpha = e.alpha * fadeTop;
+
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${e.hue}, 96%, 60%, ${alpha.toFixed(3)})`;
+        ctx.shadowColor = `hsla(${e.hue}, 100%, 55%, 0.85)`;
+        ctx.shadowBlur = 8;
+        ctx.fill();
+      }
+
+      rafId = requestAnimationFrame(render);
+    }
+
+    function start() {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(render);
+      }
+    }
+
+    function stop() {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+
+    window.addEventListener('resize', resize, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stop();
+      else start();
+    });
+
+    start();
+  }
+
+  function initRevealCards() {
+    const cards = document.querySelectorAll('.reveal-card');
+    if (!cards.length) return;
+    if (
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return;
+    }
+
+    cards.forEach((card) => card.classList.add('is-hidden'));
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.remove('is-hidden');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
+    );
+
+    cards.forEach((card) => observer.observe(card));
+  }
+
+  function initInteractions() {
+    // 1. Copy BSI rekening button
+    const copyBtn = document.getElementById('copy-rek-btn');
+    const copyText = document.getElementById('copy-rek-text');
+
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        let copied = false;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(BANK_REKENING);
+            copied = true;
+          } catch (_) {
+            copied = false;
+          }
+        }
+        if (!copied) {
+          const ta = document.createElement('textarea');
+          ta.value = BANK_REKENING;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            copied = document.execCommand('copy');
+          } catch (_) {
+            copied = false;
+          }
+          document.body.removeChild(ta);
+        }
+
+        if (copied) {
+          copyBtn.classList.add('copied');
+          if (copyText) copyText.textContent = '✓ Tersalin!';
+          showToast('No. Rekening BSI 7262577184 (a.n. Alya Amelia Vega) tersalin!');
+          setTimeout(() => {
+            copyBtn.classList.remove('copied');
+            if (copyText) copyText.textContent = 'Salin No. Rekening';
+          }, 2200);
+        } else {
+          showToast('Salin manual nomor rekening: 7262577184');
+        }
+      });
+    }
+
+    // 2. Peek Mode ("Intip Foto")
+    const togglePeekBtn = document.getElementById('toggle-peek-btn');
+    const exitPeekBtn = document.getElementById('exit-peek-btn');
+
+    if (togglePeekBtn) {
+      togglePeekBtn.addEventListener('click', () => setPeekMode(true));
+    }
+
+    if (exitPeekBtn) {
+      exitPeekBtn.addEventListener('click', () => setPeekMode(false));
+    }
+
+    // 3. Official Poster Modal, 2D Shirt Sheet & Lightbox Controls (with Prev/Next)
+    const openPosterBtn = document.getElementById('open-poster-btn');
+    const openShirtSheetBtn = document.getElementById('open-shirt-sheet-btn');
+    const modalBackdrop = document.getElementById('modal-backdrop');
+    const modalCloseBtn = document.getElementById('modal-close-btn');
+
+    if (openPosterBtn) {
+      openPosterBtn.addEventListener('click', () => {
+        openModal(
+          'assets/poster-mafia-iv.webp',
+          'Poster Resmi MAFIA JILID IV Camp dan Makrab FIKOM Almuslim',
+          'Poster Resmi MAFIA JILID IV — Meuturi Aneuk FIKOM Almuslim (Camp & Makrab)',
+          -1
+        );
+      });
+    }
+
+    if (openShirtSheetBtn) {
+      openShirtSheetBtn.addEventListener('click', () => {
+        openModal(
+          'assets/shirt-design-sheet.webp',
+          'Desain Depan & Belakang Baju Peserta MAFIA Jilid IV',
+          'Official Long Sleeve Peserta MAFIA JILID IV (Tampak Depan & Belakang)',
+          -1
+        );
+      });
+    }
+
+    if (modalPrevBtn) {
+      modalPrevBtn.addEventListener('click', () => {
+        if (activeGalleryIndex >= 0) showGalleryPhoto(activeGalleryIndex - 1);
+      });
+    }
+
+    if (modalNextBtn) {
+      modalNextBtn.addEventListener('click', () => {
+        if (activeGalleryIndex >= 0) showGalleryPhoto(activeGalleryIndex + 1);
+      });
+    }
+
+    if (modalBackdrop) modalBackdrop.addEventListener('click', closeModal);
+    if (modalCloseBtn) modalCloseBtn.addEventListener('click', closeModal);
+
+    document.addEventListener('keydown', (e) => {
+      if (modalEl && !modalEl.hidden) {
+        if (e.key === 'Escape') {
+          closeModal();
+        } else if (activeGalleryIndex >= 0 && e.key === 'ArrowLeft') {
+          showGalleryPhoto(activeGalleryIndex - 1);
+        } else if (activeGalleryIndex >= 0 && e.key === 'ArrowRight') {
+          showGalleryPhoto(activeGalleryIndex + 1);
+        }
+        return;
+      }
+
+      if (e.key === 'Escape' && document.body.classList.contains('peek-mode')) {
+        setPeekMode(false);
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    initFilmWall();
+    initCountdown();
+    initEmbers();
+    initRevealCards();
+    initInteractions();
+  });
+})();

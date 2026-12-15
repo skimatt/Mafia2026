@@ -1,0 +1,69 @@
+name: Validate Static Site & Assets
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify site files, JSON, and OG image limits
+        run: |
+          python - << 'EOF'
+          import json
+          import re
+          from pathlib import Path
+
+          root = Path(".")
+          required = [
+              "index.html",
+              "styles.css",
+              "script.js",
+              "fox3d.js",
+              "shirt3d.js",
+              "vercel.json",
+              "robots.txt",
+              "sitemap.xml",
+              "assets/og-banner.jpg",
+              "assets/favicon.png",
+              "assets/logo-bar.png",
+              "assets/poster-mafia-iv.webp",
+              "assets/fox-albedo.webp",
+              "assets/fox-depth.png",
+              "assets/fox-masks.png",
+              "assets/shirt-atlas.webp",
+              "assets/shirt-roughness.png",
+              "assets/shirt-design-sheet.webp",
+              "assets/shirt-mesh.json",
+              "assets/vendor/three.module.min.js",
+          ]
+          for rel in required:
+              p = root / rel
+              assert p.exists() and p.stat().st_size > 0, f"Missing or empty: {rel}"
+
+          og_size = (root / "assets/og-banner.jpg").stat().st_size
+          assert og_size < 300 * 1024, f"og-banner.jpg exceeds 300 KB WhatsApp limit: {og_size} bytes"
+
+          json.loads((root / "vercel.json").read_text(encoding="utf-8"))
+          mesh = json.loads((root / "assets/shirt-mesh.json").read_text(encoding="utf-8"))
+          assert len(mesh["positions"]) > 0 and len(mesh["indices"]) > 0
+
+          js_text = (root / "script.js").read_text(encoding="utf-8")
+          photos = re.findall(r"assets/photos/photo-\d+\.webp", js_text)
+          assert len(photos) >= 1, "No photos listed in script.js"
+          for rel in photos:
+              assert (root / rel).exists(), f"Missing listed photo: {rel}"
+
+          print(f"All static site checks passed ({len(photos)} photos, og-banner={og_size} bytes).")
+          EOF

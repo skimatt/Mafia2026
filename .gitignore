@@ -1,0 +1,11 @@
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# Local tooling / deployment metadata
+.vercel/
+node_modules/
+__pycache__/
+*.pyc
