@@ -651,6 +651,55 @@
     tryPlay(false);
   }
 
+  function initVisitorCounter() {
+    const countEl = document.getElementById('visitor-count');
+    if (!countEl) return;
+
+    const STORAGE_COUNTED = 'mafia2026_counted';
+    const STORAGE_CACHE = 'mafia2026_last_visits';
+    const BASE = 'https://abacus.jasoncameron.dev';
+    const PATH = 'mafia2026-fikom/visits';
+    const isLocal =
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1' ||
+      location.protocol === 'file:';
+
+    const cached = localStorage.getItem(STORAGE_CACHE);
+    if (cached) {
+      countEl.textContent = new Intl.NumberFormat('id-ID').format(Number(cached));
+    }
+
+    let endpoint = `${BASE}/get/${PATH}`;
+    let shouldMarkCounted = false;
+    try {
+      if (!isLocal && !sessionStorage.getItem(STORAGE_COUNTED)) {
+        endpoint = `${BASE}/hit/${PATH}`;
+        shouldMarkCounted = true;
+      }
+    } catch (_) {
+      // Ignore storage access errors in strict private modes
+    }
+
+    fetch(endpoint, { mode: 'cors' })
+      .then((res) => {
+        if (res.status === 404) return { value: 1 };
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (typeof data.value === 'number' && data.value >= 0) {
+          countEl.textContent = new Intl.NumberFormat('id-ID').format(data.value);
+          try {
+            localStorage.setItem(STORAGE_CACHE, String(data.value));
+            if (shouldMarkCounted) sessionStorage.setItem(STORAGE_COUNTED, '1');
+          } catch (_) {}
+        }
+      })
+      .catch(() => {
+        if (!cached) countEl.textContent = '1';
+      });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initFilmWall();
     initCountdown();
@@ -658,5 +707,6 @@
     initRevealCards();
     initInteractions();
     initBackgroundMusic();
+    initVisitorCounter();
   });
 })();
