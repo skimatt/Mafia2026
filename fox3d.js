@@ -166,6 +166,7 @@ function initCyberFox3D(stage, container) {
     uEarL: { value: 0 },
     uEarR: { value: 0 },
     uJaw: { value: 0 },
+    uRoar: { value: 0 },
     uPointer: { value: new THREE.Vector2(0, 0) },
   };
 
@@ -179,6 +180,7 @@ function initCyberFox3D(stage, container) {
       uniform float uEarL;
       uniform float uEarR;
       uniform float uJaw;
+      uniform float uRoar;
 
       varying vec2 vUv;
       varying float vDepth;
@@ -214,13 +216,17 @@ function initCyberFox3D(stage, container) {
           pos.z += uEarR * wEarR * 0.14;
         }
 
-        // Breathing & Lower Jaw Articulation
+        // Breathing, Upper Snout Lift & Wide Roar Jaw Articulation
         float breathe = sin(uTime * 2.2) * 0.012;
         pos.z += breathe * depth;
 
-        float wJaw = (1.0 - smoothstep(0.08, 0.28, uv.y)) * (1.0 - smoothstep(0.10, 0.24, abs(uv.x - 0.5)));
-        pos.y -= wJaw * (0.016 * (0.5 + 0.5 * sin(uTime * 2.2)) + uJaw * 0.065);
-        pos.z += wJaw * uJaw * 0.04;
+        float wUpperSnout = smoothstep(0.24, 0.36, uv.y) * (1.0 - smoothstep(0.42, 0.56, uv.y)) * (1.0 - smoothstep(0.10, 0.24, abs(uv.x - 0.5)));
+        pos.y += wUpperSnout * uRoar * 0.032;
+        pos.z += wUpperSnout * uRoar * 0.035;
+
+        float wJaw = (1.0 - smoothstep(0.06, 0.33, uv.y)) * (1.0 - smoothstep(0.10, 0.25, abs(uv.x - 0.5)));
+        pos.y -= wJaw * (0.016 * (0.5 + 0.5 * sin(uTime * 2.2)) + uJaw * 0.135);
+        pos.z += wJaw * uJaw * 0.065;
 
         gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
       }
@@ -232,6 +238,7 @@ function initCyberFox3D(stage, container) {
       uniform float uTime;
       uniform float uBlink;
       uniform float uEyeBoost;
+      uniform float uRoar;
       uniform vec2 uPointer;
 
       varying vec2 vUv;
@@ -291,8 +298,19 @@ function initCyberFox3D(stage, container) {
         if (masks.b > 0.45) {
           float circuitMask = smoothstep(0.45, 0.72, masks.b);
           float wave = 0.5 + 0.5 * sin(vUv.y * 18.0 - uTime * 4.2);
-          float boost = 0.16 + 0.26 * wave + uEyeBoost * 0.38;
+          float boost = 0.16 + 0.26 * wave + uEyeBoost * 0.42;
           color += vec3(1.0, 0.66, 0.16) * circuitMask * boost;
+        }
+
+        // Open-mouth plasma roar glow inside dark mouth cavity when roaring
+        if (uRoar > 0.05) {
+          float mouthY = smoothstep(0.11, 0.17, vUv.y) * (1.0 - smoothstep(0.21, 0.28, vUv.y));
+          float mouthX = 1.0 - smoothstep(0.05, 0.13, abs(vUv.x - 0.5));
+          float darkMouth = 1.0 - smoothstep(0.08, 0.26, max(tex.r, max(tex.g, tex.b)));
+          float plasma = mouthY * mouthX * darkMouth * uRoar;
+          float flicker = 0.78 + 0.22 * sin(uTime * 42.0);
+          color += vec3(1.0, 0.42, 0.06) * plasma * 1.35 * flicker;
+          color += vec3(1.0, 0.88, 0.35) * pow(plasma, 2.0) * 0.9 * flicker;
         }
 
         gl_FragColor = vec4(color, tex.a);
@@ -302,6 +320,155 @@ function initCyberFox3D(stage, container) {
 
   const foxMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 2.15, 96, 96), foxMaterial);
   foxGroup.add(foxMesh);
+
+  // Expanding 3D Sonic Shockwave Rings for Roar Effect
+  const shockwaves = [];
+  for (let i = 0; i < 3; i++) {
+    const swMat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? 0xf59e0b : 0xef4444,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const swMesh = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.65, 64), swMat);
+    swMesh.position.set(0, -0.18, 0.25);
+    swMesh.visible = false;
+    scene.add(swMesh);
+    shockwaves.push({ mesh: swMesh, mat: swMat, age: -1, delay: i * 0.22 });
+  }
+
+  // Layered Mastered Cyber-Wolf Roar Audio + Web Audio Sub-Bass Punch Fallback
+  const roarSample = new Audio('assets/Music/wolf-roar.mp3');
+  roarSample.preload = 'auto';
+  roarSample.volume = 0.95;
+
+  let audioCtx = null;
+  let noiseBuffer = null;
+  let lastRoarAudioAt = 0;
+  let duckRestoreTimer = null;
+
+  function makeDistortionCurve(amount = 28) {
+    const n = 256;
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+    }
+    return curve;
+  }
+
+  function playSynthFallback() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+
+    try {
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const t = audioCtx.currentTime;
+      const dur = 2.0;
+
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-14, t);
+      comp.ratio.setValueAtTime(6, t);
+      comp.connect(audioCtx.destination);
+
+      const master = audioCtx.createGain();
+      master.gain.setValueAtTime(0.001, t);
+      master.gain.exponentialRampToValueAtTime(0.75, t + 0.08);
+      master.gain.setValueAtTime(0.7, t + 1.15);
+      master.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      master.connect(comp);
+
+      const drive = audioCtx.createWaveShaper();
+      drive.curve = makeDistortionCurve(32);
+      drive.oversample = '2x';
+      drive.connect(master);
+
+      const growlFilter = audioCtx.createBiquadFilter();
+      growlFilter.type = 'bandpass';
+      growlFilter.frequency.setValueAtTime(220, t);
+      growlFilter.frequency.exponentialRampToValueAtTime(760, t + 0.28);
+      growlFilter.frequency.exponentialRampToValueAtTime(190, t + dur);
+      growlFilter.Q.setValueAtTime(2.6, t);
+      growlFilter.connect(drive);
+
+      const osc1 = audioCtx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(88, t);
+      osc1.frequency.exponentialRampToValueAtTime(155, t + 0.24);
+      osc1.frequency.exponentialRampToValueAtTime(64, t + dur);
+      osc1.connect(growlFilter);
+
+      const oscSub = audioCtx.createOscillator();
+      oscSub.type = 'sawtooth';
+      oscSub.frequency.setValueAtTime(44, t);
+      oscSub.frequency.exponentialRampToValueAtTime(78, t + 0.24);
+      oscSub.frequency.exponentialRampToValueAtTime(36, t + dur);
+      const subGain = audioCtx.createGain();
+      subGain.gain.setValueAtTime(0.65, t);
+      oscSub.connect(subGain);
+      subGain.connect(drive);
+
+      if (!noiseBuffer) {
+        noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 2.1, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const noiseFilter = audioCtx.createBiquadFilter();
+      noiseFilter.type = 'bandpass';
+      noiseFilter.frequency.setValueAtTime(480, t);
+      noiseFilter.frequency.exponentialRampToValueAtTime(1150, t + 0.3);
+      noiseFilter.frequency.exponentialRampToValueAtTime(260, t + dur);
+      noiseFilter.Q.setValueAtTime(1.5, t);
+      const noiseGain = audioCtx.createGain();
+      noiseGain.gain.setValueAtTime(0.01, t);
+      noiseGain.gain.linearRampToValueAtTime(0.45, t + 0.12);
+      noiseGain.gain.exponentialRampToValueAtTime(0.005, t + dur);
+      noise.connect(noiseFilter);
+      noiseFilter.connect(noiseGain);
+      noiseGain.connect(master);
+
+      osc1.start(t);
+      oscSub.start(t);
+      noise.start(t);
+      osc1.stop(t + dur);
+      oscSub.stop(t + dur);
+      noise.stop(t + dur);
+    } catch (_) {
+      // Ignore Web Audio errors on restricted devices
+    }
+  }
+
+  function playCyberWolfRoar() {
+    const nowPerf = performance.now();
+    if (nowPerf - lastRoarAudioAt < 380) return;
+    lastRoarAudioAt = nowPerf;
+
+    // Duck background music briefly during the 2.45s roar if playing
+    const bgMusic = document.getElementById('bg-music');
+    if (bgMusic && !bgMusic.paused) {
+      bgMusic.volume = 0.1;
+      clearTimeout(duckRestoreTimer);
+      duckRestoreTimer = setTimeout(() => {
+        if (bgMusic) bgMusic.volume = 0.38;
+      }, 2450);
+    }
+
+    try {
+      roarSample.currentTime = 0;
+      const p = roarSample.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => playSynthFallback());
+      }
+    } catch (_) {
+      playSynthFallback();
+    }
+  }
 
   // Load 3 aligned textures via LoadingManager
   const manager = new THREE.LoadingManager();
@@ -350,6 +517,9 @@ function initCyberFox3D(stage, container) {
   // Blink, Ear Twitch & Awaken State
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const nowMs = performance.now();
+  const roarHintEl = document.getElementById('fox-roar-hint');
+  const roarHintTextEl = document.getElementById('fox-roar-hint-text');
+
   const state = {
     blinkPhase: -1, // -1 = idle, >=0 = animating blink(s)
     blinkQueue: 0,
@@ -365,6 +535,9 @@ function initCyberFox3D(stage, container) {
     awakenBoost: 0,
     nodTarget: 0,
     nodVal: 0,
+    roarTime: -1,
+    roarDuration: 2.15,
+    roarVal: 0,
   };
 
   function triggerBlink(doubleChance = true) {
@@ -372,30 +545,40 @@ function initCyberFox3D(stage, container) {
     state.blinkQueue = doubleChance && Math.random() < 0.28 ? 1 : 0;
   }
 
-  function triggerAwaken() {
-    if (prefersReducedMotion) return;
+  function triggerRoar() {
+    playCyberWolfRoar();
     state.blinkPhase = 0;
     state.blinkQueue = 0;
-    state.eyeBoost = 1.35;
-    state.awakenBoost = 1.0;
-    state.earLTarget = 0.085;
-    state.earRTarget = 0.085;
-    state.jawTarget = 1.0;
-    state.nodTarget = 0.16;
-    state.nextBlinkAt = performance.now() + 3000;
-    setTimeout(() => {
-      state.earLTarget = 0;
-      state.earRTarget = 0;
-      state.jawTarget = 0;
-      state.nodTarget = 0;
-    }, 240);
+    state.eyeBoost = 1.95;
+    state.awakenBoost = 1.45;
+    state.roarTime = 0;
+    state.nextBlinkAt = performance.now() + 3400;
+
+    shockwaves.forEach((sw) => {
+      sw.age = -sw.delay;
+      sw.mesh.visible = false;
+      sw.mat.opacity = 0;
+    });
+
+    stage.classList.add('is-roaring');
+    if (roarHintTextEl) roarHintTextEl.textContent = 'ROAAAR!';
+    if (roarHintEl) roarHintEl.classList.add('is-roaring');
+
+    if (prefersReducedMotion && texturesLoaded) {
+      renderer.render(scene, camera);
+      setTimeout(() => {
+        stage.classList.remove('is-roaring');
+        if (roarHintTextEl) roarHintTextEl.textContent = 'Klik serigala untuk mengaung';
+        if (roarHintEl) roarHintEl.classList.remove('is-roaring');
+      }, 900);
+    }
   }
 
-  stage.addEventListener('click', triggerAwaken);
+  stage.addEventListener('click', triggerRoar);
   stage.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      triggerAwaken();
+      triggerRoar();
     }
   });
 
@@ -473,15 +656,70 @@ function initCyberFox3D(stage, container) {
         }, 150);
       }
 
+      // 3. Roar Envelope & Shockwaves
+      let roarEnv = 0;
+      let roarShakeX = 0;
+      let roarShakeY = 0;
+      if (state.roarTime >= 0) {
+        state.roarTime += dt;
+        const tNorm = state.roarTime / state.roarDuration;
+        if (tNorm >= 1) {
+          state.roarTime = -1;
+          state.earLTarget = 0;
+          state.earRTarget = 0;
+          state.jawTarget = 0;
+          state.nodTarget = 0;
+          stage.classList.remove('is-roaring');
+          if (roarHintTextEl) roarHintTextEl.textContent = 'Klik serigala untuk mengaung';
+          if (roarHintEl) roarHintEl.classList.remove('is-roaring');
+        } else {
+          // Fast attack (0..0.14), loud sustain (0.14..0.72), smooth close (0.72..1.0)
+          if (tNorm < 0.14) {
+            roarEnv = tNorm / 0.14;
+          } else if (tNorm < 0.72) {
+            roarEnv = 1.0;
+          } else {
+            roarEnv = 1.0 - (tNorm - 0.72) / 0.28;
+          }
+          roarEnv = Math.max(0, Math.min(1, roarEnv));
+          const tremor = Math.sin(elapsedSec * 56) * 0.11 * roarEnv;
+          state.jawTarget = roarEnv * 1.45 + tremor;
+          state.earLTarget = 0.11 * roarEnv;
+          state.earRTarget = 0.11 * roarEnv;
+          state.nodTarget = -0.22 * roarEnv;
+          roarShakeX = Math.sin(elapsedSec * 62) * 0.024 * roarEnv;
+          roarShakeY = Math.cos(elapsedSec * 48) * 0.018 * roarEnv;
+        }
+      }
+      state.roarVal += (roarEnv - state.roarVal) * Math.min(1, dt * 20);
+
+      for (let i = 0; i < shockwaves.length; i++) {
+        const sw = shockwaves[i];
+        if (sw.age >= -0.5) {
+          sw.age += dt;
+          if (sw.age >= 0 && sw.age < 0.85) {
+            const p = sw.age / 0.85;
+            sw.mesh.visible = true;
+            const s = 0.55 + p * 1.85;
+            sw.mesh.scale.set(s, s, 1);
+            sw.mat.opacity = (1 - p) * (1 - p) * 0.75;
+          } else if (sw.age >= 0.85) {
+            sw.mesh.visible = false;
+            sw.mat.opacity = 0;
+            sw.age = -1;
+          }
+        }
+      }
+
       // Decay & smooth spring interpolations
-      state.eyeBoost = Math.max(0, state.eyeBoost - dt * 1.45);
-      state.awakenBoost = Math.max(0, state.awakenBoost - dt * 1.1);
+      state.eyeBoost = Math.max(0, state.eyeBoost - dt * 1.15);
+      state.awakenBoost = Math.max(0, state.awakenBoost - dt * 0.95);
       state.earLVal += (state.earLTarget - state.earLVal) * Math.min(1, dt * 18);
       state.earRVal += (state.earRTarget - state.earRVal) * Math.min(1, dt * 18);
-      state.jawVal += (state.jawTarget - state.jawVal) * Math.min(1, dt * 15);
+      state.jawVal += (state.jawTarget - state.jawVal) * Math.min(1, dt * 16);
       state.nodVal += (state.nodTarget - state.nodVal) * Math.min(1, dt * 14);
 
-      // 3. Organic Head Tracking + Idle Prowl Motion
+      // 4. Organic Head Tracking + Idle Prowl Motion + Roar Lunge
       const pointerActive = now < pointerTarget.activeUntil ? 1.0 : 0.0;
       const idleScanX = Math.sin(elapsedSec * 0.85) * 0.42 + Math.sin(elapsedSec * 1.9) * 0.14;
       const idleScanY = Math.cos(elapsedSec * 0.65) * 0.25;
@@ -492,14 +730,15 @@ function initCyberFox3D(stage, container) {
       pointerCurrent.x += (targetX - pointerCurrent.x) * Math.min(1, dt * 5.2);
       pointerCurrent.y += (targetY - pointerCurrent.y) * Math.min(1, dt * 5.2);
 
-      foxGroup.rotation.y = pointerCurrent.x * 0.28;
+      foxGroup.rotation.y = pointerCurrent.x * 0.28 * (1 - state.roarVal * 0.6);
       foxGroup.rotation.x = -pointerCurrent.y * 0.16 + state.nodVal;
       foxGroup.rotation.z = -pointerCurrent.x * 0.045 + Math.sin(elapsedSec * 1.1) * 0.015;
-      foxGroup.position.y = Math.sin(elapsedSec * 1.8) * 0.042;
-      foxGroup.position.z = state.awakenBoost * 0.16;
+      foxGroup.position.x = roarShakeX;
+      foxGroup.position.y = Math.sin(elapsedSec * 1.8) * 0.042 + roarShakeY;
+      foxGroup.position.z = state.awakenBoost * 0.18 + state.roarVal * 0.12;
 
-      // 4. Halo Rings & Orbiting 3D Sparks
-      const spinMult = 1.0 + state.awakenBoost * 2.6;
+      // 5. Halo Rings & Orbiting 3D Sparks
+      const spinMult = 1.0 + state.awakenBoost * 2.8;
       outerRing.rotation.z += dt * 0.24 * spinMult;
       innerRing.rotation.z -= dt * 0.36 * spinMult;
       outerRingMat.uniforms.uTime.value = elapsedSec;
@@ -509,7 +748,7 @@ function initCyberFox3D(stage, container) {
       for (let i = 0; i < sparkCount; i++) {
         const m = sparkMeta[i];
         m.angle += dt * m.speed * spinMult;
-        const r = m.radius + Math.sin(elapsedSec * 1.6 + m.bobPhase) * 0.05;
+        const r = m.radius + Math.sin(elapsedSec * 1.6 + m.bobPhase) * 0.05 + state.roarVal * 0.16;
         posAttr.setXYZ(
           i,
           Math.cos(m.angle) * r,
@@ -525,6 +764,7 @@ function initCyberFox3D(stage, container) {
       uniforms.uEarL.value = state.earLVal;
       uniforms.uEarR.value = state.earRVal;
       uniforms.uJaw.value = state.jawVal;
+      uniforms.uRoar.value = state.roarVal;
       uniforms.uPointer.value.set(pointerCurrent.x, pointerCurrent.y);
     }
 
