@@ -516,11 +516,119 @@
     });
   }
 
+  function initBackgroundMusic() {
+    const audio = document.getElementById('bg-music');
+    const btn = document.getElementById('music-toggle-btn');
+    const label = document.getElementById('music-label');
+    if (!audio || !btn) return;
+
+    const START_AT_SEC = 32;
+    let userMuted = false;
+    let initialSeekDone = false;
+    let wasPlayingBeforeHide = false;
+
+    audio.volume = 0.38;
+
+    function updateUI(playing) {
+      btn.classList.toggle('is-playing', playing);
+      btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+      if (label) {
+        label.textContent = playing ? 'Musik Aktif' : 'Putar Musik';
+      }
+    }
+
+    function seekToStart() {
+      try {
+        if (audio.duration && audio.duration > START_AT_SEC) {
+          audio.currentTime = START_AT_SEC;
+        } else {
+          audio.currentTime = START_AT_SEC;
+        }
+        initialSeekDone = true;
+      } catch (_) {
+        // Metadata not ready yet; loadedmetadata handler will seek
+      }
+    }
+
+    audio.addEventListener('loadedmetadata', () => {
+      if (!initialSeekDone) {
+        seekToStart();
+      }
+    });
+
+    // Loop seamlessly back to 00:32 when track ends
+    audio.addEventListener('ended', () => {
+      if (userMuted) return;
+      seekToStart();
+      audio.play().then(() => updateUI(true)).catch(() => updateUI(false));
+    });
+
+    audio.addEventListener('play', () => updateUI(true));
+    audio.addEventListener('pause', () => updateUI(false));
+
+    async function tryPlay(fromFirstGesture = false) {
+      if (userMuted) return false;
+      if (!initialSeekDone || audio.currentTime < START_AT_SEC) {
+        seekToStart();
+      }
+      try {
+        await audio.play();
+        if (audio.currentTime < START_AT_SEC - 0.5) {
+          seekToStart();
+        }
+        updateUI(true);
+        if (fromFirstGesture) cleanupUnlock();
+        return true;
+      } catch (_) {
+        updateUI(false);
+        return false;
+      }
+    }
+
+    function onFirstGesture(e) {
+      if (e && btn.contains(e.target)) return;
+      tryPlay(true);
+    }
+
+    function cleanupUnlock() {
+      document.removeEventListener('pointerdown', onFirstGesture);
+      document.removeEventListener('keydown', onFirstGesture);
+    }
+
+    document.addEventListener('pointerdown', onFirstGesture, { passive: true });
+    document.addEventListener('keydown', onFirstGesture, { passive: true });
+
+    btn.addEventListener('click', async () => {
+      cleanupUnlock();
+      if (!audio.paused) {
+        userMuted = true;
+        audio.pause();
+        updateUI(false);
+      } else {
+        userMuted = false;
+        await tryPlay(false);
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        wasPlayingBeforeHide = !audio.paused;
+        if (wasPlayingBeforeHide) audio.pause();
+      } else if (wasPlayingBeforeHide && !userMuted) {
+        tryPlay(false);
+      }
+    });
+
+    // Attempt autoplay right away (works if browser permits; otherwise unlocks on 1st interaction)
+    tryPlay(false);
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initFilmWall();
     initCountdown();
     initEmbers();
     initRevealCards();
     initInteractions();
+    initBackgroundMusic();
   });
 })();

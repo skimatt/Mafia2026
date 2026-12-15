@@ -498,6 +498,25 @@
     </footer>
   </main>
 
+  <!-- Background Music (starts at 00:32) -->
+  <audio id="bg-music" src="assets/Music/Background.mp3" preload="metadata"></audio>
+
+  <button
+    id="music-toggle-btn"
+    type="button"
+    class="music-pill"
+    aria-pressed="false"
+    aria-label="Putar atau jeda musik latar"
+    title="Putar / Jeda musik latar (mulai 00:32)"
+  >
+    <span class="music-bars" aria-hidden="true">
+      <span class="music-bar music-bar--1"></span>
+      <span class="music-bar music-bar--2"></span>
+      <span class="music-bar music-bar--3"></span>
+    </span>
+    <span id="music-label">Putar Musik</span>
+  </button>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 

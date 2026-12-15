@@ -47,6 +47,7 @@ jobs:
               "assets/shirt-design-sheet.webp",
               "assets/shirt-mesh.json",
               "assets/vendor/three.module.min.js",
+              "assets/Music/Background.mp3",
           ]
           for rel in required:
               p = root / rel
