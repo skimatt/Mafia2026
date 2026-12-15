@@ -568,7 +568,7 @@ function initCyberFox3D(stage, container) {
       renderer.render(scene, camera);
       setTimeout(() => {
         stage.classList.remove('is-roaring');
-        if (roarHintTextEl) roarHintTextEl.textContent = 'Klik serigala untuk mengaung';
+        if (roarHintTextEl) roarHintTextEl.textContent = 'Klik rubah untuk mengaung';
         if (roarHintEl) roarHintEl.classList.remove('is-roaring');
       }, 900);
     }
@@ -670,7 +670,7 @@ function initCyberFox3D(stage, container) {
           state.jawTarget = 0;
           state.nodTarget = 0;
           stage.classList.remove('is-roaring');
-          if (roarHintTextEl) roarHintTextEl.textContent = 'Klik serigala untuk mengaung';
+          if (roarHintTextEl) roarHintTextEl.textContent = 'Klik rubah untuk mengaung';
           if (roarHintEl) roarHintEl.classList.remove('is-roaring');
         } else {
           // Fast attack (0..0.14), loud sustain (0.14..0.72), smooth close (0.72..1.0)
