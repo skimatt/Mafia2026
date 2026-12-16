@@ -4,7 +4,7 @@ Landing page *countdown* perpanjangan pendaftaran **MAFIA JILID IV (Meuturi Aneu
 
 ## Fitur Utama
 
-- **Countdown Real-Time (`23.59 WIB`, 16 Desember 2026)** dengan *remaining-time fuse bar* dan status penutupan otomatis.
+- **Countdown Real-Time (`20.00 WIB`, 16 Desember 2026)** dengan *remaining-time fuse bar* dan status penutupan otomatis.
 - **Maskot 3D Cyber-Fox (Three.js)** dengan animasi kedipan mata robotik, pelacakan kepala 3D, kedutan telinga, sirkuit menyala, dan partikel bara api.
 - **Viewer Baju Peserta 3D Interaktif** (*Long Sleeve* depan & belakang dapat diputar 360°, di-*zoom*, dan dilihat versi 2D-nya).
 - **Latar Roll Film 35mm** berisi 48 foto dokumentasi FIKOM terkompresi (`.webp`) + mode **Intip Foto** & *lightbox* galeri.

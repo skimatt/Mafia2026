@@ -52,8 +52,8 @@
     'assets/photos/photo-48.webp',
   ];
 
-  // Deadline: Rabu, 16 Desember 2026 pukul 23:59:59 WIB (+07:00)
-  const DEADLINE_MS = new Date('2026-12-16T23:59:59+07:00').getTime();
+  // Deadline: Rabu, 16 Desember 2026 pukul 20:00:00 WIB (+07:00)
+  const DEADLINE_MS = new Date('2026-12-16T20:00:00+07:00').getTime();
   const EXT_START_MS = new Date('2026-12-15T00:00:00+07:00').getTime();
   const BANK_REKENING = '7262577184';
 
